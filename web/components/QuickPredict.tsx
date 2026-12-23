@@ -48,10 +48,15 @@ export function QuickPredict({ scorecard, predictions, predictionLock, isLoggedI
   const lockExpired = secondsLeft === 0;
   const overStarted = (match.currentOver?.length ?? 0) > 0;
   const targetInnings = match.innings;
-  const targetOver = lock ? (lockExpired ? lock.over + 1 : lock.over) : overStarted ? match.overIndex + 1 : match.overIndex;
+  const targetOver = overStarted
+    ? match.overIndex + 1
+    : lock
+      ? lockExpired
+        ? lock.over + 1
+        : lock.over
+      : match.overIndex;
   const existing = predictions.find((p) => p.innings === targetInnings && p.over === targetOver);
-  const locked = false;
-  const showCountdown = secondsLeft !== null && !lockExpired;
+  const showCountdown = secondsLeft !== null && !lockExpired && !overStarted;
 
   async function submit(bucket: Bucket) {
     if (!isLoggedIn) {
@@ -121,7 +126,7 @@ export function QuickPredict({ scorecard, predictions, predictionLock, isLoggedI
                   key={bucket.value}
                   type="button"
                   whileTap={{ scale: 0.96 }}
-                  disabled={locked || submitting !== null}
+                  disabled={submitting !== null}
                   onClick={() => void submit(bucket.value)}
                   className="group flex flex-col items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] px-2 py-3 transition hover:border-turf/40 hover:bg-turf/[0.07] disabled:cursor-not-allowed disabled:opacity-45"
                   aria-label={`Predict ${bucket.label} runs, ${BUCKET_LABELS[bucket.value]}`}

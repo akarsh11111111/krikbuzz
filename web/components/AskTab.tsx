@@ -40,7 +40,7 @@ interface ChatTurn {
   text: string;
 }
 
-export function AskTab({ onAsk }: { onAsk: (question: string) => Promise<string> }) {
+export function AskTab({ onAsk, initialQuestion }: { onAsk: (question: string) => Promise<string>; initialQuestion?: string }) {
   const [turns, setTurns] = useState<ChatTurn[]>([
     { id: 0, role: 'ai', text: 'Ask me anything about this match. I answer only from the live match data — no guesses.' },
   ]);
@@ -54,6 +54,7 @@ export function AskTab({ onAsk }: { onAsk: (question: string) => Promise<string>
   const recognitionRef = useRef<Recognition | null>(null);
   const transcriptRef = useRef('');
   const askRef = useRef<(q: string) => Promise<void>>(async () => {});
+  const askedInitial = useRef(false);
   const nextId = useRef(1);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -93,6 +94,13 @@ export function AskTab({ onAsk }: { onAsk: (question: string) => Promise<string>
     }
   }
   askRef.current = ask;
+
+  // A question passed from the home page runs once when the tab mounts.
+  useEffect(() => {
+    if (!initialQuestion || askedInitial.current) return;
+    askedInitial.current = true;
+    void askRef.current(initialQuestion);
+  }, [initialQuestion]);
 
   function toggleMic() {
     if (!voiceSupported) {
