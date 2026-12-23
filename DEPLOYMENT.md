@@ -5,10 +5,10 @@ This guide puts the app on public URLs so judges can run the 50-client test agai
 Topology in production:
 
 ```
-Browser ── https://krikbuzz-web.vercel.app ──► Vercel (Next.js)
+Browser ── https://<web-host>.onrender.com ──► Render (Next.js)
    │
-   ├── REST  ──► https://<api-host> ──► API container ──► MongoDB Atlas
-   └── WS    ──► wss://<api-host>/ws ─► API container ──► Redis (managed)
+   ├── REST  ──► https://<api-host>.onrender.com ──► API container ──► MongoDB
+   └── WS    ──► wss://<api-host>.onrender.com/ws ─► API container ──► Redis
 ```
 
 The API can run as one container or two. With two containers and Redis, every node runs the simulator, and the Redis lock `kb:ingest:demo` lets exactly one node deliver each ball. Redis Pub/Sub carries each event to both nodes, so all WebSocket clients see the same ball.
@@ -33,9 +33,31 @@ Compose starts `mongo:7`, `redis:7`, two API nodes and Nginx. The API creates it
 
 Nginx proxies `/ws` with `proxy_http_version 1.1`, `Upgrade`, `Connection "upgrade"` and `proxy_read_timeout 3600s`, so WebSockets stay open and do not drop after 60 s.
 
+## 2. Deploy both services on Render
+
+The repository includes a `render.yaml` Blueprint defining the API and Next.js web service. From the Render dashboard, create a new Blueprint and connect this repository. Render will create both services from the same commit.
+
+Enter the prompted values for the API service:
+
+| Variable | Value |
+| --- | --- |
+| `MONGODB_URI` | External MongoDB connection string |
+| `REDIS_URL` | External Redis TCP URL (for example, Upstash `rediss://...`) |
+| `ADMIN_EMAIL` | Your admin email |
+| `ADMIN_PASSWORD` | A strong, unique password |
+| `GOOGLE_CLIENT_ID` | Google OAuth Web Client ID |
+| `GEMINI_API_KEY` | Optional; omit if using template fallback |
+| `CRICAPI_KEY` | Optional; omit if using simulator-only data |
+
+Render generates `JWT_SECRET`. The Blueprint wires the API URL and Google Client ID into the web build automatically. It derives the WebSocket URL from the API URL, so no separate WebSocket value is needed.
+
+For Google sign-in, add the deployed web service's `https://<web-host>.onrender.com` URL as an authorized JavaScript origin in Google Cloud Console. If OAuth consent is in testing mode, add your account as a test user.
+
+The Blueprint uses Render Free services for testing. Free web services can sleep after 15 minutes without inbound traffic and may take about a minute to wake. Use an always-on plan for a persistent public demo. MongoDB and Redis are external services and may have separate quotas or charges.
+
 ---
 
-## 2. Deploy the API + MongoDB + Redis (Railway)
+## 3. Alternative: Deploy the API + MongoDB + Redis (Railway)
 
 Railway gives always-on containers and managed MongoDB/Redis on the same private network.
 
@@ -75,7 +97,7 @@ Notes:
 
 ---
 
-## 3. Deploy the web app (Vercel)
+## 4. Alternative: Deploy the web app (Vercel)
 
 1. Import this repository in Vercel. Set **Root Directory** to `web`. Framework preset: Next.js. Build command `npm run build`.
 2. Add Environment Variables **before** the first build. `NEXT_PUBLIC_*` values are baked into the bundle at build time:
@@ -92,18 +114,14 @@ Use `https://` for the API URL and `wss://` for the WebSocket URL. Mixed content
 
 ---
 
-## 4. Other hosts (short notes)
-
-**Render**
-- API: New → Web Service → Docker, root `api`. Add MongoDB Atlas (`MONGODB_URI`) and a Key Value (Redis) instance. Use the Starter plan: free services sleep and add a cold-start delay for the judges.
-- Web: New → Static/Web Service with root `web`.
+## 5. Other hosts (short notes)
 
 **Fly.io**
 - `fly launch` inside `api/` (Dockerfile present). Use MongoDB Atlas and Upstash Redis; set the same variables with `fly secrets set`. Set `min_machines_running = 1` and run 2 machines to use the Redis lock. For the web app, build `web/Dockerfile` and set the two `NEXT_PUBLIC_*` build args.
 
 ---
 
-## 5. Verify the live deployment
+## 6. Verify the live deployment
 
 Run these after both URLs are live.
 
@@ -124,7 +142,7 @@ node scripts/load-test.mjs https://<api-host> 50
 
 The load test prints `p50`, `p95` and `max` latency per ball and exits `0` when all 50 clients receive every ball under the budget. Ball latency is measured against the ball's server timestamp, so it includes real network time.
 
-Open the Vercel URL in a browser and check:
+Open the deployed web URL in a browser and check:
 - The score updates every 3 seconds and the connection pill shows **Live**.
 - The header pill shows `CricAPI n/100` or `Simulator Mode`.
 - DevTools → Application → Service Workers shows `/sw.js` activated; the **Offline** checkbox keeps the last scorecard visible.
@@ -133,7 +151,7 @@ Open the Vercel URL in a browser and check:
 
 ---
 
-## 6. Security checklist before a public demo
+## 7. Security checklist before a public demo
 
 - Change `JWT_SECRET` and `ADMIN_PASSWORD` from the defaults.
 - Admin signup is impossible from the client: `POST /api/auth/signup` always creates role `fan`.
