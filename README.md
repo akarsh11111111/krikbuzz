@@ -86,10 +86,13 @@ MongoDB mode locally: set `DB_MODE=mongo`, `MONGODB_URI` (and optionally `REDIS_
 | Variable | Purpose |
 | --- | --- |
 | `PORT`, `DB_MODE`, `MONGODB_URI`, `REDIS_URL` | API runtime + MongoDB/Redis |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash REST fallback for the rate limiter when no TCP `REDIS_URL` is set |
 | `JWT_SECRET`, `JWT_EXPIRES_IN` | Auth token signing |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Seeded admin |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS` | AI layer (`gemini-2.5-flash`) |
+| `GEMINI_RPM`, `GEMINI_CACHE_TTL_MS`, `GEMINI_QUEUE_WAIT_MS` | AI request throttle (default 10/min), answer cache and queue wait |
 | `CRICAPI_KEY`, `CRICAPI_POLL_MS`, `CRICAPI_DAILY_LIMIT`, `CRICAPI_BUFFER` | Live score feed (optional) |
+| `GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google Sign-In (optional, same value in both) |
 | `SIM_ENABLED`, `SIM_INTERVAL_MS`, `MATCH_ID` | Simulator behaviour |
 | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` | Web → API endpoints (set to Nginx `:8080` in Compose) |
 
@@ -97,7 +100,7 @@ MongoDB mode locally: set `DB_MODE=mongo`, `MONGODB_URI` (and optionally `REDIS_
 
 The `demo` match always runs on the built-in 3-second simulator. That is the match the contract tests and the load test use, so it never depends on a third party.
 
-When `CRICAPI_KEY` is set, the API also polls `https://api.cricapi.com/v1/currentMatches` every `CRICAPI_POLL_MS` (default 90 s) and lists those real live matches after `demo` in `GET /api/matches`. A guard stops the poller at `CRICAPI_DAILY_LIMIT - CRICAPI_BUFFER` requests (95 of 100 by default). No key, an exhausted quota, a network error or a provider failure switches the app to simulator mode without an error to the client. `GET /api/quota` reports the state:
+When `CRICAPI_KEY` is set, the API also polls `https://api.cricapi.com/v1/currentMatches` every `CRICAPI_POLL_MS` (default 300 s) and lists those real matches after `demo` in `GET /api/matches`. The poll interval is deliberately slow, so 95 usable calls cover about 8 hours. A guard stops the poller at `CRICAPI_DAILY_LIMIT - CRICAPI_BUFFER` requests (95 of 100 by default). No key, an exhausted quota, a network error or a provider failure switches the app to simulator mode without an error to the client. The last good snapshot stays visible. `GET /api/quota` reports the state:
 
 ```json
 { "provider": "cricapi", "used": 18, "limit": 100, "remaining": 82,
@@ -163,7 +166,11 @@ Other events on the same socket: `commentary_update { seq, commentary }`, `chat 
 
 ## 5. Frontend Experience
 
-- **Stadium-night theme:** obsidian `#090D16`, glass cards `#111827`, turf green `#00E676`, neon gold `#FFB300`, crimson `#FF2E54`, tabular numerals everywhere scores move.
+- **Shell:** collapsible desktop sidebar, mobile slide-over drawer + bottom nav, sticky header with `⌘K` / `Ctrl+K` command palette, data-source pill, connection pill, wicket-alert bell and theme switcher. A horizontal ticker under the header lists the demo match and every CricAPI fixture with live scores.
+- **Four themes:** *Midnight Stadium* (default), *Daylight Classic* (light), *Broadcast Neon* and *Pitch Emerald*. All colours are CSS variables on `<html data-theme>`, so a theme change repaints instantly with no flicker. The choice is saved in `localStorage`.
+- **Match hub (`/`, `/live`, `/upcoming`, `/results`):** hero banner plus Live / Upcoming / Results grid of match cards. Every card opens its own match page.
+- **Match detail (`/match/[id]`):** breadcrumb, big title, live telemetry bar (source, last update, last event, last ball), broadcast scoreboard, live win probability bar, detail tabs (Live feed, Scorecard, Analytics, Predictions, Fan zone, Ask AI) and a sticky action rail (chase meter, match snapshot + Ask AI, next-over predictor, leaderboard, fan chat). CricAPI matches get a read-only board with the real score and team logos.
+- **Auth:** `/login` and `/signup` keep the same `/api/auth/login` and `/api/auth/signup` contract and add **Continue with Google** (`POST /api/auth/google` verifies the Google ID token, then returns the same `{ token, user }`). Without a client id the button shows a clear hint; email and password always work.
 - **Sticky collapsible scoreboard:** team badges, spring-animated score, CRR, projected total, target equation, batters with `*` on strike, current bowler, and the live over strip (`0 1 4 6 W WD`).
 - **Live tab:** worm + Manhattan chart, Next-Over Quick Predictor with live countdown, ball-by-ball feed where AI commentary streams in after the ball (skeleton until it arrives).
 - **Scorecard tab:** innings switcher, full batting/bowling tables, fall of wickets, AI innings highlights.
@@ -180,7 +187,7 @@ Other events on the same socket: `commentary_update { seq, commentary }`, `chat 
 ## 6. Automated Tests
 
 ```bash
-cd api && npm test        # vitest run  → 3 files, 31 tests
+cd api && npm test        # vitest run  → 4 files, 39 tests
 ```
 
 | File | Covers |
@@ -196,7 +203,7 @@ Additional checks run for this build:
 ```bash
 cd api && npx tsc --noEmit          # typecheck
 cd api && npm run build             # tsc
-cd api && npm test                  # 31 tests
+cd api && npm test                  # 39 tests
 cd web && npm run build             # Next.js production build + typecheck
 cd api && npm run loadtest http://127.0.0.1:4000 50   # 50 real sockets on a live URL
 ```
