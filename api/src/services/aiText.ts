@@ -21,13 +21,28 @@ export function fallbackCommentary(ball: BallRecord): string {
   return `${batsman} takes ${runs} run(s) off ${bowler} at ${overBall}.`;
 }
 
+/**
+ * Not every ball needs an AI line. Wickets, boundaries and the last ball of
+ * each over get one; other balls reuse the fast template so the free-tier
+ * request budget is never spent on ordinary deliveries.
+ */
+export function shouldUseAiCommentary(ball: BallRecord): boolean {
+  if (ball.isWicket || ball.runs >= 4) return true;
+  if (ball.extraType) return true;
+  return ball.ballInOver >= 6;
+}
+
 export async function generateCommentary(ball: BallRecord): Promise<string> {
+  if (!shouldUseAiCommentary(ball)) return fallbackCommentary(ball);
+
   const text = await generateText({
     prompt: JSON.stringify(ballToFact(ball)),
     systemInstruction: COMMENTARY_SYSTEM,
     temperature: 0.9,
     maxOutputTokens: 80,
-    timeoutMs: 5000,
+    timeoutMs: 6000,
+    // Never queue a ball's commentary: if no slot is free, use the template now.
+    queueWaitMs: 0,
   });
   if (!text) return fallbackCommentary(ball);
   const words = text.replace(/^["']|["']$/g, '').split(/\s+/).slice(0, 22);

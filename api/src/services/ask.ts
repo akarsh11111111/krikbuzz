@@ -107,8 +107,9 @@ export function deterministicAnswer(question: string, fs: FactSheet): string | n
     return `${fs.battingTeam} have hit ${fours} fours and ${sixes} sixes in this innings.`;
   }
   if (/(current bowler|who is bowling|bowling now)/.test(q)) {
-    const current = fs.bowlers.find((b) => b.overs !== '0.0');
+    const current = fs.bowlers.find((b) => b.current);
     if (!current) return 'No bowler has bowled yet in this innings.';
+    if (current.overs === '0.0') return `${current.name} is set to bowl the current over; no balls have been bowled yet.`;
     return `${current.name} has figures of ${current.wickets}/${current.runs} from ${current.overs} overs, with an economy of ${current.economy}.`;
   }
   if (/(balls remaining|overs remaining|how many overs)/.test(q)) {
