@@ -96,14 +96,19 @@ describe('API contract', () => {
       .send({ innings, over, bucket: '6-10' });
     expect(duplicate.status).toBe(409);
 
+    const future = await request(ctx.base)
+      .post('/api/matches/demo/predictions')
+      .set('Authorization', `Bearer ${users[2].token}`)
+      .send({ innings, over: over + 1, bucket: '11+' });
+    expect(future.status).toBe(409);
+
     // Ball 1 of the over locks it immediately.
     await injectBall(ctx.base, admin, { runs: 1, extraType: null });
     const locked = await request(ctx.base)
       .post('/api/matches/demo/predictions')
       .set('Authorization', `Bearer ${users[0].token}`)
-      .send({ innings, over: over + 5, bucket: '11+' });
-    // Future overs remain open; the *current* over is locked.
-    expect([201, 409]).toContain(locked.status);
+      .send({ innings, over, bucket: '11+' });
+    expect(locked.status).toBe(409);
 
     const lockedCurrent = await request(ctx.base)
       .post('/api/matches/demo/predictions')

@@ -1,6 +1,7 @@
 import Redis from 'ioredis';
 import { randomUUID } from 'crypto';
 import { config } from './config';
+import { upstash } from './upstash';
 
 /**
  * Redis-backed primitives with in-memory fallbacks. Pub/Sub, the distributed
@@ -72,6 +73,17 @@ class RedisService {
           .pexpire(key, windowMs)
           .exec();
         const count = Number(results?.[2]?.[1] ?? 0);
+        return count <= limit;
+      } catch {
+        // fall through to memory
+      }
+    }
+    if (!this.available && upstash) {
+      // Upstash REST fallback: fixed window per key.
+      try {
+        const restKey = `rl:${key}`;
+        const count = await upstash.incr(restKey);
+        if (count === 1) await upstash.pexpire(restKey, windowMs);
         return count <= limit;
       } catch {
         // fall through to memory

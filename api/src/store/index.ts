@@ -9,6 +9,15 @@ export async function getStore(): Promise<Store> {
   if (config.dbMode === 'mongo' && config.mongoUri) {
     const { MongoStore } = await import('./mongo');
     instance = new MongoStore();
+    try {
+      await instance.init();
+      return instance;
+    } catch (error) {
+      // Atlas whitelist / network trouble must not stop the live site. Keep serving
+      // from memory and say why in the log.
+      console.warn('[krikbuzz] mongo connect failed, using in-memory store:', (error as Error).message);
+      instance = new MemoryStore();
+    }
   } else {
     instance = new MemoryStore();
   }

@@ -16,7 +16,7 @@ async function main(): Promise<void> {
   startCricApiPoller();
 
   console.log(
-    `[krikbuzz] api listening on :${config.port} (db=${config.dbMode}, redis=${config.redisUrl ? 'on' : 'off'}, simulator=${config.simEnabled ? 'on' : 'off'})`,
+    `[krikbuzz] api listening on :${config.port} (db=${config.dbMode}, redis=${config.redisUrl ? 'tcp' : config.upstashRestUrl ? 'rest' : 'off'}, simulator=${config.simEnabled ? 'on' : 'off'})`,
   );
 
   const shutdown = async (signal: string) => {

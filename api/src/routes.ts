@@ -14,6 +14,7 @@ import { matchSummary, buildScorecard } from './presenters';
 import { DEMO_MATCH_NAME } from './services/bootstrap';
 import { liveMatches, quotaSnapshot } from './services/cricapi';
 import { Store } from './store/types';
+import { verifyGoogleIdToken } from './services/google';
 
 const signupSchema = z.object({
   email: z.string().regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/, 'Invalid email').max(160),
@@ -113,6 +114,51 @@ export function createRouter(store: Store): Router {
     }),
   );
 
+  // Google Sign-In: the web app sends the Google ID token (credential).
+  router.post(
+    '/auth/google',
+    handle(async (req, res) => {
+      if (!config.googleClientId) {
+        res.status(503).json({ error: 'Google sign-in is not configured. Set GOOGLE_CLIENT_ID.' });
+        return;
+      }
+      const credential = typeof req.body?.credential === 'string' ? req.body.credential : '';
+      if (!credential) {
+        res.status(400).json({ error: 'Missing Google credential' });
+        return;
+      }
+      const profile = await verifyGoogleIdToken(credential, config.googleClientId);
+      if (!profile) {
+        res.status(401).json({ error: 'Google sign-in failed' });
+        return;
+      }
+      const email = profile.email.toLowerCase();
+      let user = await store.findUserByEmail(email);
+      if (!user) {
+        try {
+          user = await store.createUser({
+            email,
+            name: profile.name.slice(0, 60) || email.split('@')[0],
+            // Random unusable password: this account signs in with Google only.
+            passwordHash: await bcrypt.hash(`${crypto.randomUUID()}-${Math.random()}`, 10),
+            role: 'fan',
+          });
+        } catch (error) {
+          if (['11000', 'P2002'].includes(String((error as { code?: string }).code ?? ''))) {
+            user = await store.findUserByEmail(email);
+          } else {
+            throw error;
+          }
+        }
+      }
+      if (!user) {
+        res.status(401).json({ error: 'Google sign-in failed' });
+        return;
+      }
+      res.status(200).json({ token: signToken(user), user: publicUser(user) });
+    }),
+  );
+
   router.get(
     '/auth/me',
     auth,
@@ -184,39 +230,46 @@ export function createRouter(store: Store): Router {
       if (!req.user) return void res.status(401).json({ error: 'Authentication required' });
       const parsed = predictionSchema.safeParse(req.body);
       if (!parsed.success) return badRequest(res, 'Invalid prediction', parsed.error.flatten());
-      const match = await store.getMatch(String(req.params.id));
-      if (!match?.simState) {
-        res.status(404).json({ error: 'Match not found' });
+      const matchId = String(req.params.id);
+      const release = await redis.acquireLock(`kb:ingest:${matchId}`, 5000);
+      if (!release) {
+        res.status(409).json({ error: 'Match is busy, try again' });
         return;
       }
-      const state = match.simState;
-      const { innings, over, bucket } = parsed.data;
-      if (state.innings.number !== innings) {
-        res.status(409).json({ error: 'That innings is not active' });
-        return;
+      try {
+        const match = await store.getMatch(matchId);
+        if (!match?.simState) {
+          res.status(404).json({ error: 'Match not found' });
+          return;
+        }
+        const state = match.simState;
+        const { innings, over, bucket } = parsed.data;
+        if (state.innings.number !== innings) {
+          res.status(409).json({ error: 'That innings is not active' });
+          return;
+        }
+        const overNow = currentOver(state.innings);
+        const ballsInCurrentOver = await store.ballsInOver(match.id, innings, overNow);
+        const nextOpenOver = overNow + (ballsInCurrentOver.length > 0 ? 1 : 0);
+        if (over !== nextOpenOver) {
+          res.status(409).json({ error: 'Predictions are only open for the next over' });
+          return;
+        }
+        const prediction = await store.createPrediction({
+          userId: req.user.id,
+          matchId: match.id,
+          innings,
+          over,
+          bucket,
+        });
+        if (!prediction) {
+          res.status(409).json({ error: 'You already have a prediction for this over' });
+          return;
+        }
+        res.status(201).json({ prediction });
+      } finally {
+        await release();
       }
-      const overNow = currentOver(state.innings);
-      if (over < overNow) {
-        res.status(409).json({ error: 'That over has already been completed' });
-        return;
-      }
-      const ballsInOver = await store.ballsInOver(match.id, innings, over);
-      if (ballsInOver.length > 0) {
-        res.status(409).json({ error: 'That over has already started and is locked' });
-        return;
-      }
-      const prediction = await store.createPrediction({
-        userId: req.user.id,
-        matchId: match.id,
-        innings,
-        over,
-        bucket,
-      });
-      if (!prediction) {
-        res.status(409).json({ error: 'You already have a prediction for this over' });
-        return;
-      }
-      res.status(201).json({ prediction });
     }),
   );
 
