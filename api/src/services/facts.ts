@@ -31,7 +31,7 @@ export interface FactSheet {
     onStrike: boolean;
     dismissal: string | null;
   }[];
-  bowlers: { name: string; overs: string; runs: number; wickets: number; economy: number; maidens: number }[];
+  bowlers: { name: string; overs: string; runs: number; wickets: number; economy: number; maidens: number; current: boolean }[];
   topScorer: { name: string; runs: number; balls: number; fours: number; sixes: number } | null;
   topWicketTaker: { name: string; wickets: number; runs: number; overs: string } | null;
   bestEconomy: { name: string; economy: number; wickets: number; overs: string } | null;
@@ -67,17 +67,18 @@ export function buildFactSheet(state: MatchState, balls: BallRow[]): FactSheet {
     onStrike: index === ing.striker && !b.out,
     dismissal: b.dismissal,
   }));
-  const bowlers = ing.bowlers.map((b) => ({
+  const bowlers = ing.bowlers.map((b, index) => ({
     name: b.name,
     overs: bowlerOvers(b.balls),
     runs: b.runs,
     wickets: b.wickets,
     economy: bowlerEconomy(b.runs, b.balls),
     maidens: b.maidens,
+    current: index === ing.bowlerIndex,
   }));
 
-  const topScorerRow = [...batters].sort((a, b) => b.runs - a.runs)[0] ?? null;
-  const wicketRow = [...bowlers].sort((a, b) => b.wickets - a.wickets || a.runs - b.runs)[0] ?? null;
+  const topScorerRow = [...batters].filter((b) => b.runs > 0 || b.balls > 0).sort((a, b) => b.runs - a.runs)[0] ?? null;
+  const wicketRow = [...bowlers].filter((b) => b.wickets > 0).sort((a, b) => b.wickets - a.wickets || a.runs - b.runs)[0] ?? null;
   const economyRow =
     [...bowlers].filter((b) => b.overs !== '0.0').sort((a, b) => a.economy - b.economy)[0] ?? null;
 

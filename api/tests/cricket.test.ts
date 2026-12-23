@@ -239,6 +239,16 @@ describe('AI fact sheet grounding', () => {
     expect(eco).toContain('1');
   });
 
+  it('does not name a top scorer or wicket-taker before either exists and identifies the current bowler', () => {
+    const state = createDemoMatchState();
+    const facts = buildFactSheet(state, []);
+    expect(facts.topScorer).toBeNull();
+    expect(facts.topWicketTaker).toBeNull();
+    expect(deterministicAnswer('Who is the top scorer?', facts)).toContain('No batter has faced a ball');
+    expect(deterministicAnswer('Who has the most wickets?', facts)).toContain('No wickets have been taken');
+    expect(deterministicAnswer('Who is bowling now?', facts)).toContain('M. Starc is set to bowl');
+  });
+
   it('refuses questions outside the match data', () => {
     const { state, rows } = apply(createDemoMatchState(), [four]);
     const facts = buildFactSheet(state, rows);

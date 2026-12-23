@@ -5,11 +5,13 @@ import { QuotaGuard, type QuotaSnapshot } from './quota';
 export interface LiveMatchSummary {
   id: string;
   name: string;
+  /** Provider status text, e.g. "India need 11 runs in 7 balls". */
   status: string;
+  state: 'live' | 'upcoming' | 'ended';
   source: 'cricapi';
   format: string;
   venue: string;
-  teams: { name: string; code: string; flag: string; score: string; overs: string }[];
+  teams: { name: string; code: string; flag: string; img?: string; score: string; overs: string }[];
   score: string;
   overs: string;
   updatedAt: string;
@@ -29,7 +31,7 @@ interface CricApiMatch {
   status?: string;
   venue?: string;
   teams?: string[];
-  teamInfo?: { name?: string; shortname?: string }[];
+  teamInfo?: CricApiTeamInfo[];
   score?: CricApiScore[];
   matchStarted?: boolean;
   matchEnded?: boolean;
@@ -96,9 +98,24 @@ async function persistQuota(snapshot: QuotaSnapshot): Promise<void> {
   }
 }
 
-function teamCode(info: { shortname?: string; name?: string } | undefined, fallback: string): string {
+interface CricApiTeamInfo {
+  name?: string;
+  shortname?: string;
+  img?: string;
+}
+
+function teamCode(info: CricApiTeamInfo | undefined, fallback: string): string {
   const raw = info?.shortname ?? info?.name ?? fallback;
   return raw.slice(0, 3).toUpperCase();
+}
+
+/** Match an innings entry to a team by its inning name ("India Inning 1"). */
+function scoreForTeam(name: string, scores: CricApiScore[], index: number, teamCount: number): CricApiScore | undefined {
+  const lower = name.toLowerCase();
+  const byInning = scores.find((s) => (s.inning ?? '').toLowerCase().startsWith(lower));
+  if (byInning) return byInning;
+  // Older payloads have no inning text: score[i] then belongs to teams[i].
+  return scores.length === teamCount ? scores[index] : undefined;
 }
 
 function scoreLine(entry: CricApiScore | undefined): { score: string; overs: string } {
@@ -109,19 +126,32 @@ function scoreLine(entry: CricApiScore | undefined): { score: string; overs: str
 export function toSummary(match: CricApiMatch, now = new Date()): LiveMatchSummary | null {
   const id = match.id ? `cricapi-${match.id}` : null;
   if (!id) return null;
-  const names = match.teams?.length ? match.teams : ['Team A', 'Team B'];
+  const names = (match.teams?.length ? match.teams : ['Team A', 'Team B']).slice(0, 2);
   const scores = match.score ?? [];
-  // The feed lists the latest innings first in most responses; pick by innings text.
+  // The last score entry is the latest (or final) innings.
   const live = scores[scores.length - 1];
-  const teams = names.slice(0, 2).map((name, index) => {
+  const teams = names.map((name, index) => {
     const info = match.teamInfo?.find((t) => t.name === name) ?? match.teamInfo?.[index];
-    const line = scoreLine(scores.length === 2 ? scores[index === 0 ? 1 : 0] : scores[index]);
-    return { name, code: teamCode(info, name), flag: '🏏', ...line };
+    const line = scoreLine(scoreForTeam(name, scores, index, names.length));
+    const team: LiveMatchSummary['teams'][number] = {
+      name,
+      code: teamCode(info, name),
+      flag: '🏏',
+      ...line,
+    };
+    if (info?.img) team.img = info.img;
+    return team;
   });
+  const state: LiveMatchSummary['state'] = match.matchEnded
+    ? 'ended'
+    : match.matchStarted === false
+      ? 'upcoming'
+      : 'live';
   return {
     id,
     name: match.name ?? `${names[0]} vs ${names[1]}`,
-    status: match.matchEnded ? 'ended' : match.matchStarted === false ? 'upcoming' : 'live',
+    status: match.status ?? (state === 'live' ? 'Match in progress' : state === 'ended' ? 'Match ended' : 'Match yet to begin'),
+    state,
     source: 'cricapi',
     format: (match.matchType ?? 'T20').toUpperCase(),
     venue: match.venue ?? '—',
@@ -155,11 +185,12 @@ export async function pollLiveMatches(fetchImpl: typeof fetch = fetch): Promise<
       throw new Error('Provider returned a failure status');
     }
     const now = new Date();
+    const order: Record<LiveMatchSummary['state'], number> = { live: 0, upcoming: 1, ended: 2 };
     const live = body.data
-      .filter((m) => m.matchStarted !== false)
       .map((m) => toSummary(m, now))
       .filter((m): m is LiveMatchSummary => m !== null)
-      .slice(0, 20);
+      .sort((a, b) => order[a.state] - order[b.state])
+      .slice(0, 30);
     cache = live;
     lastError = null;
     quota.clearFallback();
@@ -179,7 +210,8 @@ export async function pollLiveMatches(fetchImpl: typeof fetch = fetch): Promise<
 }
 
 export function liveMatches(): LiveMatchSummary[] {
-  if (quota.snapshot().mode !== 'live_api') return [];
+  // On fallback keep serving the last good snapshot; an empty cache means the
+  // feed never worked, so the UI only shows the simulator.
   return cache;
 }
 
