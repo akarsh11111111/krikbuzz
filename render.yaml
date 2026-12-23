@@ -1,0 +1,67 @@
+services:
+  - type: web
+    name: krikbuzz-api
+    runtime: docker
+    plan: free
+    rootDir: api
+    dockerfilePath: Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_MODE
+        value: mongo
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CRICAPI_KEY
+        sync: false
+      - key: SIM_ENABLED
+        value: "true"
+      - key: SIM_INTERVAL_MS
+        value: "3000"
+      - key: MATCH_ID
+        value: demo
+      - key: CRICAPI_POLL_MS
+        value: "90000"
+      - key: CRICAPI_DAILY_LIMIT
+        value: "100"
+      - key: CRICAPI_BUFFER
+        value: "5"
+
+  - type: web
+    name: krikbuzz-web
+    runtime: node
+    plan: free
+    rootDir: web
+    buildCommand: npm ci && npm run build
+    startCommand: npx next start -p $PORT
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        fromService:
+          type: web
+          name: krikbuzz-api
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: NEXT_PUBLIC_WS_URL
+        fromService:
+          type: web
+          name: krikbuzz-api
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: NEXT_PUBLIC_GOOGLE_CLIENT_ID
+        fromService:
+          type: web
+          name: krikbuzz-api
+          envVarKey: GOOGLE_CLIENT_ID
