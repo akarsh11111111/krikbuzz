@@ -26,7 +26,7 @@ const CONFIG = {
 
 export function CelebrationOverlay({ celebration }: { celebration: Celebration | null }) {
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-20 z-50 flex justify-center px-4" aria-hidden="true">
+    <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 lg:inset-x-auto lg:bottom-6 lg:left-6 lg:justify-start" aria-hidden="true">
       <AnimatePresence>
         {celebration && (
           <motion.div
@@ -35,12 +35,12 @@ export function CelebrationOverlay({ celebration }: { celebration: Celebration |
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -16, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 380, damping: 26 }}
-            className={`w-full max-w-md rounded-2xl border ${CONFIG[celebration.kind].border} bg-obsidian/90 px-5 py-4 shadow-card backdrop-blur-xl`}
+            className={`relative w-full max-w-sm overflow-hidden rounded-xl border ${CONFIG[celebration.kind].border} bg-obsidian/90 px-4 py-3 shadow-card backdrop-blur-xl`}
           >
             <div className={`absolute inset-0 -z-10 rounded-2xl bg-gradient-to-b ${CONFIG[celebration.kind].ring}`} />
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className={`text-2xl font-black tracking-tight ${CONFIG[celebration.kind].tone}`}>
+                <p className={`font-display text-2xl font-black tracking-tight ${CONFIG[celebration.kind].tone}`}>
                   {CONFIG[celebration.kind].title}
                 </p>
                 <p className="mt-0.5 text-sm text-ink/90">

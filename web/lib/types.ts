@@ -191,3 +191,25 @@ export interface RealtimeMessage {
 }
 
 export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
+
+export type MatchState = 'live' | 'upcoming' | 'ended';
+
+/** Normalised card shape for the ticker, hub grid and match header. */
+export interface MatchCard {
+  id: string;
+  name: string;
+  state: MatchState;
+  status: string;
+  source: 'cricapi' | 'simulator';
+  format: string;
+  venue: string;
+  teams: { name: string; code: string; flag: string; img?: string; score: string; overs: string }[];
+  score: string;
+  overs: string;
+  updatedAt: string | null;
+  /** Live extras, present for the simulated match. */
+  crr?: number;
+  target?: number | null;
+  currentOver?: BallChip[];
+  batters?: { name: string; runs: number; balls: number; onStrike: boolean }[];
+}

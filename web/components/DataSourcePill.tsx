@@ -44,7 +44,7 @@ export function DataSourcePill() {
   const live = quota.mode === 'live_api';
   return (
     <span
-      className={`chip hidden border sm:inline-flex ${
+      className={`chip hidden border md:inline-flex ${
         live ? 'border-turf/30 bg-turf/10 text-turf' : 'border-white/10 bg-white/[0.04] text-muted'
       }`}
       title={

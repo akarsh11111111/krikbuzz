@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, PauseCircle } from 'lucide-react';
 import type { BallChip, BallEvent, ScorecardResponse } from '@/lib/types';
 import { ballLabel } from '@/lib/format';
+import { TeamFlag } from './TeamFlag';
 
 function chipTone(chip: BallChip): string {
   if (chip.isWicket) return 'bg-crimson text-white';
@@ -34,7 +35,7 @@ export function Scoreboard({
 
   if (!scorecard) {
     return (
-      <div className="mx-auto w-full max-w-6xl px-4 pt-3">
+      <div className="w-full">
         <div className="glass p-4">
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-2">
@@ -55,7 +56,7 @@ export function Scoreboard({
   const need = m.target !== null ? Math.max(0, m.target - m.runs) : null;
 
   return (
-    <div className="sticky top-[52px] z-30 mx-auto w-full max-w-6xl px-4 pt-3">
+    <div className="sticky top-[60px] z-30 w-full">
       <div className="glass overflow-hidden">
         {/* Team strip */}
         <div className="grid grid-cols-2 divide-x divide-white/[0.06] border-b border-white/[0.06]">
@@ -64,7 +65,7 @@ export function Scoreboard({
               key={team.code}
               className={`flex items-center gap-2 px-3 py-2 sm:px-4 ${team.active ? 'bg-turf/[0.06]' : 'opacity-70'}`}
             >
-              <span className="text-xl leading-none" aria-hidden="true">{team.flag}</span>
+              <TeamFlag code={team.code} name={team.name} size={24} />
               <div className="min-w-0">
                 <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted">
                   {team.name}
@@ -90,7 +91,7 @@ export function Scoreboard({
               <div className="px-3 pb-3 pt-3 sm:px-4">
                 <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
                   <div className="flex items-end gap-2">
-                    <span className="text-2xl leading-none" aria-hidden="true">{m.battingTeam.flag}</span>
+                    <TeamFlag code={m.battingTeam.code} name={m.battingTeam.name} size={28} />
                     <motion.p
                       key={`${m.runs}-${m.wickets}`}
                       initial={{ y: 6, opacity: 0.4 }}

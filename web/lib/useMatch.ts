@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MATCH_ID, api, wsUrl } from './api';
+import { reportConnection } from './connection';
 import type {
   BallEvent,
   ChatMessage,
@@ -259,9 +260,17 @@ export function useMatch(token: string | null) {
   }, [handleBall, loadLeaderboard, refreshScorecard]);
 
   useEffect(() => {
+    reportConnection(connection);
+  }, [connection]);
+
+  useEffect(() => {
     mountedRef.current = true;
-    notifyRef.current = localStorage.getItem(NOTIFY_KEY) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
-    setNotificationsEnabled(notifyRef.current);
+    const readNotify = () => {
+      notifyRef.current = localStorage.getItem(NOTIFY_KEY) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+      setNotificationsEnabled(notifyRef.current);
+    };
+    readNotify();
+    window.addEventListener('kb:notify-change', readNotify);
 
     try {
       const cached = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') as CacheShape | null;
@@ -313,6 +322,7 @@ export function useMatch(token: string | null) {
       mountedRef.current = false;
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener('kb:notify-change', readNotify);
       clearInterval(poll);
       if (reconnectRef.current) clearTimeout(reconnectRef.current);
       if (refreshRef.current) clearTimeout(refreshRef.current);
