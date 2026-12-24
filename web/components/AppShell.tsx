@@ -151,6 +151,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-lg focus:bg-turf focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-obsidian"
+      >
+        Skip to content
+      </a>
+
       <Sidebar
         collapsed={collapsed}
         onToggle={toggleCollapsed}
@@ -273,7 +280,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <MatchTicker matches={matches} activeId={activeMatchId} />
 
         <div className="pb-20 lg:pb-8">
-          {children}
+          <div id="main-content" tabIndex={-1}>
+            {children}
+          </div>
           <SiteFooter />
         </div>
       </div>
