@@ -192,13 +192,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                className="absolute right-2 top-3 rounded-lg border border-white/10 p-1.5 text-muted"
+                className="absolute right-2 top-3 z-10 rounded-lg border border-white/10 p-1.5 text-muted"
                 aria-label="Close menu"
               >
                 <X className="h-4 w-4" />
               </button>
               <Sidebar
                 collapsed={false}
+                mobile
                 onToggle={() => setMobileOpen(false)}
                 user={auth.user}
                 liveCount={liveCount}

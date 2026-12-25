@@ -22,6 +22,7 @@ import type { AuthUser } from '@/lib/useAuth';
 
 interface Props {
   collapsed: boolean;
+  mobile?: boolean;
   onToggle: () => void;
   user: AuthUser | null;
   liveCount: number;
@@ -36,7 +37,7 @@ interface Item {
   badge?: number;
 }
 
-export function Sidebar({ collapsed, onToggle, user, liveCount, onSignIn, onLogout }: Props) {
+export function Sidebar({ collapsed, mobile = false, onToggle, user, liveCount, onSignIn, onLogout }: Props) {
   const pathname = usePathname();
   const [search, setSearch] = useState('');
 
@@ -77,9 +78,11 @@ export function Sidebar({ collapsed, onToggle, user, liveCount, onSignIn, onLogo
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-50 hidden flex-col border-r border-white/[0.07] bg-surface/80 backdrop-blur-xl transition-[width] duration-200 lg:flex ${
-        collapsed ? 'w-[72px]' : 'w-64'
-      }`}
+      className={mobile
+        ? 'relative flex h-full w-full flex-col'
+        : `fixed inset-y-0 left-0 z-50 hidden flex-col border-r border-white/[0.07] bg-surface/80 backdrop-blur-xl transition-[width] duration-200 lg:flex ${
+          collapsed ? 'w-[72px]' : 'w-64'
+        }`}
       aria-label="Main navigation"
     >
       <Link
@@ -120,6 +123,7 @@ export function Sidebar({ collapsed, onToggle, user, liveCount, onSignIn, onLogo
                   <li key={`${section.title}-${item.label}`}>
                     <Link
                       href={item.href}
+                      onClick={mobile ? onToggle : undefined}
                       title={collapsed ? item.label : undefined}
                       aria-current={active ? 'page' : undefined}
                       className={`group flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-semibold transition ${
