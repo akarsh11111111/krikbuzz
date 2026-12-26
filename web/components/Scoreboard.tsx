@@ -57,7 +57,7 @@ export function Scoreboard({
 
   return (
     <div className="sticky top-[60px] z-30 w-full">
-      <div className="glass overflow-hidden">
+      <div className="scoreboard-shell glass overflow-hidden">
         {/* Team strip */}
         <div className="grid grid-cols-2 divide-x divide-white/[0.06] border-b border-white/[0.06]">
           {m.teams.map((team) => (
