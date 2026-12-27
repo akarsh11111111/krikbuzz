@@ -21,7 +21,7 @@
     "google-auth-library": "^11.4.1",
     "ioredis": "^6.2.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.20.2",
+    "mongoose": "^9.13.6",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
