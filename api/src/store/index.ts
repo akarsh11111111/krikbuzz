@@ -6,21 +6,24 @@ let instance: Store | null = null;
 
 export async function getStore(): Promise<Store> {
   if (instance) return instance;
-  if (config.dbMode === 'mongo') {
-    if (!config.mongoUri) {
-      throw new Error('DB_MODE=mongo requires MONGODB_URI; refusing to start with volatile memory storage');
-    }
+  if (config.dbMode === 'mongo' && config.mongoUri) {
     const { MongoStore } = await import('./mongo');
-    const store = new MongoStore();
-    await store.init();
-    instance = store;
-    return store;
+    instance = new MongoStore();
+    try {
+      await instance.init();
+      return instance;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn('[krikbuzz] mongo connect failed, using in-memory store:', message);
+      instance = null;
+    }
+  } else if (config.dbMode === 'mongo') {
+    console.warn('[krikbuzz] DB_MODE=mongo but MONGODB_URI is not set; using in-memory store');
   }
 
-  const store = new MemoryStore();
-  await store.init();
-  instance = store;
-  return store;
+  instance = new MemoryStore();
+  await instance.init();
+  return instance;
 }
 
 export function setStoreForTests(store: Store): void {
