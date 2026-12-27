@@ -11,7 +11,7 @@ import {
   runRate,
 } from '../src/cricket/engine';
 import { buildFactSheet } from '../src/services/facts';
-import { REFUSAL, deterministicAnswer, isGrounded, isOutOfScope } from '../src/services/ask';
+import { REFUSAL, deterministicAnswer, isOutOfScope } from '../src/services/ask';
 import { BallRow } from '../src/store/types';
 
 function apply(state: ReturnType<typeof createDemoMatchState>, inputs: DeliveryInput[]) {
@@ -259,11 +259,4 @@ describe('AI fact sheet grounding', () => {
     expect(deterministicAnswer('Who will win?', facts)).toContain('match data does not contain');
   });
 
-  it('grounding post-check rejects numbers absent from the fact sheet', () => {
-    const { state, rows } = apply(createDemoMatchState(), [four, single]);
-    const facts = buildFactSheet(state, rows);
-    expect(isGrounded('R. Sharma has 5 runs from 2 balls.', facts)).toBe(true);
-    expect(isGrounded('R. Sharma has 99 runs from 2 balls.', facts)).toBe(false);
-    expect(isGrounded('The run rate is 18.75 and the target is 213.', facts)).toBe(false);
-  });
 });

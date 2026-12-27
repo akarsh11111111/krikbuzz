@@ -34,7 +34,7 @@ services:
       - key: MATCH_ID
         value: demo
       - key: CRICAPI_POLL_MS
-        value: "90000"
+        value: "300000"
       - key: CRICAPI_DAILY_LIMIT
         value: "100"
       - key: CRICAPI_BUFFER

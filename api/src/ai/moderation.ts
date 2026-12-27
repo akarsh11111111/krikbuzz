@@ -16,22 +16,50 @@ const BLOCKED_PATTERNS: RegExp[] = [
   /\bcurse\s+your\b/i,
 ];
 
+const LEET_MAP: Record<string, string> = {
+  '0': 'o',
+  '1': 'i',
+  '3': 'e',
+  '4': 'a',
+  '5': 's',
+  '7': 't',
+  '@': 'a',
+  '$': 's',
+};
+
 export interface ModerationResult {
   allowed: boolean;
   reason?: string;
 }
 
+function normalizedForms(text: string): string[] {
+  const normalized = text
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[013457@$]/g, (character) => LEET_MAP[character] ?? character)
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  const spacedLetters = normalized
+    .split(' ')
+    .filter((token) => token.length === 1)
+    .join('');
+  return [normalized, normalized.replace(/\s/g, ''), spacedLetters];
+}
+
 export function prefilter(text: string): ModerationResult {
-  for (const pattern of BLOCKED_PATTERNS) {
-    if (pattern.test(text)) return { allowed: false, reason: 'Abusive or harassing language detected' };
+  for (const form of normalizedForms(text)) {
+    for (const pattern of BLOCKED_PATTERNS) {
+      if (pattern.test(form)) return { allowed: false, reason: 'Abusive or harassing language detected' };
+    }
   }
   return { allowed: true };
 }
 
 /**
  * Two-stage moderation: deterministic profanity/slur pre-filter, then an LLM
- * toxicity classifier. If the LLM is unconfigured or fails, the pre-filter
- * remains the guardrail so chat never breaks.
+ * toxicity classifier. If the LLM is unconfigured or fails, the normalized
+ * deterministic pre-filter remains the fallback so normal chat stays available.
  */
 export async function moderateMessage(text: string): Promise<ModerationResult> {
   const pre = prefilter(text);

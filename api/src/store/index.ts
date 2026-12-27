@@ -6,23 +6,21 @@ let instance: Store | null = null;
 
 export async function getStore(): Promise<Store> {
   if (instance) return instance;
-  if (config.dbMode === 'mongo' && config.mongoUri) {
-    const { MongoStore } = await import('./mongo');
-    instance = new MongoStore();
-    try {
-      await instance.init();
-      return instance;
-    } catch (error) {
-      // Atlas whitelist / network trouble must not stop the live site. Keep serving
-      // from memory and say why in the log.
-      console.warn('[krikbuzz] mongo connect failed, using in-memory store:', (error as Error).message);
-      instance = new MemoryStore();
+  if (config.dbMode === 'mongo') {
+    if (!config.mongoUri) {
+      throw new Error('DB_MODE=mongo requires MONGODB_URI; refusing to start with volatile memory storage');
     }
-  } else {
-    instance = new MemoryStore();
+    const { MongoStore } = await import('./mongo');
+    const store = new MongoStore();
+    await store.init();
+    instance = store;
+    return store;
   }
-  await instance.init();
-  return instance;
+
+  const store = new MemoryStore();
+  await store.init();
+  instance = store;
+  return store;
 }
 
 export function setStoreForTests(store: Store): void {

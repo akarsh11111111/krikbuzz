@@ -187,30 +187,33 @@ Other events on the same socket: `commentary_update { seq, commentary }`, `chat 
 ## 6. Automated Tests
 
 ```bash
-cd api && npm test        # vitest run  → 4 files, 39 tests
+cd api && npm test        # vitest run  → 7 files, 45 tests
 ```
 
 | File | Covers |
 | --- | --- |
-| `tests/cricket.test.ts` | Overs/run-rate math, wides/no-balls/byes/leg-byes, mixed over, monotonic `seq`, wickets + FOW, innings end by 10 wickets and by 120 balls, prediction scoring 10/3/0, fact-sheet exactness, deterministic Ask answers, out-of-scope refusals, numeric grounding post-check |
+| `tests/cricket.test.ts` | Overs/run-rate math, wides/no-balls/byes/leg-byes, mixed over, monotonic `seq`, wickets + FOW, innings end by 10 wickets and by 120 balls, prediction scoring 10/3/0, fact-sheet exactness, deterministic Ask answers and out-of-scope refusals |
 | `tests/contract.test.ts` | Every endpoint in Section 3: health, signup (incl. self-assign admin rejected), login, seeded admin, matches, balls `since`, prediction create/duplicate/lock/scoring/leaderboard, RBAC `401`/`403`/`200` on `/simulate`, chat `422` + `429`, ask, scorecard, malformed payloads |
 | `tests/realtime.test.ts` | **50 concurrent WS clients** receive an injected ball in **< 1000ms** (measured ~tens of ms), 10 clients disconnect → 5 balls missed → reconnect with `since=<lastSeq>` → receive all 5 in strict order with zero duplicates, even when a live ball arrives during replay; `commentary_update` arrives on the socket |
+| `tests/ai.test.ts` | Ask intent classification only selects deterministic fact-backed answers; unknown/low-confidence intents refuse; moderation catches common punctuation, spacing, accent and leetspeak obfuscation |
+| `tests/store.test.ts` | Mongo mode fails explicitly instead of silently using volatile in-memory storage when `MONGODB_URI` is missing |
+| `tests/redis.test.ts` | Upstash REST fallback enforces the same atomic sliding-window chat limit as TCP Redis |
 
-Tests run in `DB_MODE=memory` with Redis and Gemini disabled.
+API behavior tests run in `DB_MODE=memory`, Redis and Gemini disabled. The store configuration test separately verifies that Mongo mode refuses to start without `MONGODB_URI`.
 
 Additional checks run for this build:
 
 ```bash
 cd api && npx tsc --noEmit          # typecheck
 cd api && npm run build             # tsc
-cd api && npm test                  # 39 tests
+cd api && npm test                  # 45 tests
 cd web && npm run build             # Next.js production build + typecheck
 cd api && npm run loadtest http://127.0.0.1:4000 50   # 50 real sockets on a live URL
 ```
 
 `api/scripts/load-test.mjs` connects real WebSocket clients to any deployed URL, waits for every replay to finish, then reports p50/p95/max latency per live ball and exits non-zero when a ball misses the 1000 ms budget. Measured locally: **50/50 clients, max 7 ms**.
 
-> **Verification note:** this workspace machine has no Docker, MongoDB server, Redis, Gemini key or CricAPI key. The MongoDB/Redis code paths (`api/src/store/mongo.ts`, `api/src/redis.ts`) are reviewed for parity with the in-memory store, but they were **not executed here**. Live Gemini calls were **not executed here** either; the AI layer has hard per-call timeouts (5 s commentary, 8 s ask/moderation) and deterministic fallbacks, so a missing or slow key cannot break a request. Run `docker compose up --build` on a Docker host and `node scripts/load-test.mjs <live-url> 50` to confirm both paths.
+> **Verification note:** this workspace machine has no Docker, MongoDB server, Redis, Gemini key or CricAPI key. The MongoDB/Redis integrations and live Gemini calls were **not executed here**. API and web builds and the API test suite pass locally. Gemini requests use a minimum 10-second provider deadline, with bounded queueing and deterministic fallbacks; run `docker compose up --build` on a Docker host and `node scripts/load-test.mjs <live-url> 50` to verify the deployed integrations.
 >
 > Browser checks run for this build: the Service Worker registers and activates, the app shell plus all JS chunks are cached, the page reloads from cache with the API stopped and shows the last scorecard (60 balls), the `OFFLINE` state pill appears on the offline event, the Ask tab answers from live data, and the voice button is present with `SpeechRecognition` available. The **system** notification was **not seen**: the automation browser had notification permission already denied, so only the permission path and the code branch were checked. Test it once in your own browser with notifications allowed.
 
@@ -235,10 +238,10 @@ Because events also flow through Redis Pub/Sub while the socket may have been ac
 
 ### Q2. How do we stop the AI from inventing stats? (Zero-hallucination Ask the Match)
 
-- **Deterministic Fact Sheet first.** `buildFactSheet()` (`api/src/services/facts.ts`) computes the exact score, run rate, every batter and bowler line, top scorer, top wicket-taker, best economy, over-by-over runs, fall of wickets, last five overs and last 12 balls directly from PostgreSQL/engine state. The LLM never touches raw tables or free-form memory.
+- **Deterministic Fact Sheet first.** `buildFactSheet()` (`api/src/services/facts.ts`) computes the exact score, run rate, every batter and bowler line, top scorer, top wicket-taker, best economy, over-by-over runs, fall of wickets, last five overs and last 12 balls from stored match state and balls. The LLM never touches raw tables or free-form memory.
 - **Deterministic intent handlers.** Common questions (score, top scorer, most wickets, economy, run rate, target, extras, partnership, FOW, last-5-overs wickets, current batters, boundaries, balls remaining) are answered by exact code — they work identically with or without Gemini.
-- **Strict system prompt.** For anything else, Gemini receives only the user question + the Fact Sheet JSON with the instruction: *answer ONLY from MATCH_DATA; never invent, estimate or extrapolate; refuse anything not present (weather, age, history, future outcomes, odds)*. Out-of-scope questions are also caught before the call and answered with an explicit refusal (`isOutOfScope`).
-- **Post-check.** `isGrounded()` extracts every number in the model's answer and rejects the answer if any number is absent from the Fact Sheet; the response falls back to a deterministic summary.
+- **Constrained intent classification.** For unfamiliar phrasing, Gemini receives only the question and returns a supported intent plus confidence. The server accepts only allowlisted intents above the confidence threshold, then generates the answer from the Fact Sheet with deterministic code. The model never supplies answer text, player names, or statistics.
+- **Refuse uncertainty.** Unsupported, out-of-scope, malformed, or low-confidence questions receive an explicit refusal instead of a plausible-sounding fallback answer.
 - **Same principle for commentary and summaries.** Ball commentary gets **only that single delivery's JSON** (max 22 words). The innings summary gets only the closed innings' fact sheet, is asked for exactly three bullets, and falls back to three deterministic bullets.
 
 ### Q3. What breaks first at 100,000 fans?

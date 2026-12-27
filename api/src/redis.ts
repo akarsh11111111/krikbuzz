@@ -78,12 +78,19 @@ class RedisService {
         // fall through to memory
       }
     }
-    if (!this.available && upstash) {
-      // Upstash REST fallback: fixed window per key.
+    if (upstash) {
+      // Keep the same sliding-window semantics when only Upstash REST is available.
       try {
         const restKey = `rl:${key}`;
-        const count = await upstash.incr(restKey);
-        if (count === 1) await upstash.pexpire(restKey, windowMs);
+        const member = `${now}-${randomUUID()}`;
+        const results = await upstash
+          .multi()
+          .zremrangebyscore(restKey, 0, now - windowMs)
+          .zadd(restKey, { score: now, member })
+          .zcard(restKey)
+          .pexpire(restKey, windowMs)
+          .exec();
+        const count = Number(results[2] ?? 0);
         return count <= limit;
       } catch {
         // fall through to memory

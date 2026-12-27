@@ -77,7 +77,7 @@ Railway gives always-on containers and managed MongoDB/Redis on the same private
    | `GEMINI_MODEL` | `gemini-2.5-flash` |
    | `GEMINI_TIMEOUT_MS` | `8000` |
    | `CRICAPI_KEY` | your cricketdata.org key (optional; without it the app runs on the simulator) |
-   | `CRICAPI_POLL_MS` | `90000` |
+   | `CRICAPI_POLL_MS` | `300000` |
    | `CRICAPI_DAILY_LIMIT` | `100` |
    | `CRICAPI_BUFFER` | `5` |
    | `SIM_ENABLED` | `true` |
